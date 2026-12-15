@@ -14,7 +14,7 @@ Two surfaces share the same game logic:
 - Tailwind via CDN — no PostCSS, no `tailwind.config.js`
 - Vanilla JS, no framework, no bundler
 - `localStorage` for all state
-- Firebase Hosting on GCP project `kaflon-prod`, site `kaflon-prod` (per-app isolation; credit-covered through 2028). **This repo does not deploy that site's live channel** — see Deploy ownership below
+- Firebase Hosting on GCP project `kaflon-prod`, site `kaflon-prod` (per-app isolation; credit-covered through 2028). **This repo deploys nothing to that site, live or preview** — see Deploy ownership below
 
 ## Code Conventions
 
@@ -40,7 +40,7 @@ Two surfaces share the same game logic:
 - MIT license stays MIT
 - Hebrew RTL + English LTR both first-class
 - Firebase Hosting on `kaflon-prod` (moved off shared `opsagent-prod` in the per-app isolation migration; `kaflon.web.app` is dead — canonical URL is `kaflon.opsagents.agency`). The old `opsagentsai.github.io/kaflon` GitHub Pages mirror is being phased out — don't add either back to docs
-- **No live deploy from this repo.** Re-adding one would overwrite the deployed app and drop its GA4 baseline — see Deploy ownership below
+- **No deploy from this repo, live or preview, and no cloud identity in its workflows.** A live deploy would overwrite the deployed app and drop its GA4 baseline; a preview deploy would need a production deploy identity in a public repo — see Deploy ownership below
 
 If a feature would break any of these, the answer is "fork it."
 
@@ -58,13 +58,14 @@ If a feature would break any of these, the answer is "fork it."
 - **Trello board:** <https://trello.com/b/IOKRU1eM/kaflon>
 - **Local dev:** open `index.html` directly in your browser. No dev server. Reload to see changes
 - **Test before commit:** toggle Heb↔Eng (RTL must not break), resize to 375px (tap targets must stay ≥44px)
-- **Deploy:** PRs get a 7-day preview channel via GHA `deploy.yml` (`kaflon-deployer@kaflon-prod` WIF). **Pushing to `main` deploys nothing** — see Deploy ownership below
+- **Deploy:** none. Merging or pushing to `main` deploys nothing, and PRs here get no preview channel. Previews live in the private app repo's preview workflow — see Deploy ownership below
 
-## Deploy ownership — this repo is preview-only
+## Deploy ownership — this repo deploys nothing
 
 **The live site <https://kaflon.opsagents.agency> is deployed from the private
-repo `OpsAgentsAI/kaflon-app`, not from here.** This repo builds PR preview
-channels only; pushing to `main` deploys nothing.
+repo `OpsAgentsAI/kaflon-app`, not from here.** So are PR preview channels:
+the private app repo's preview workflow is the only preview rail. This repo
+deploys nothing, and its workflows hold no cloud identity.
 
 Both repos used to deploy `index.html` to the same Firebase Hosting site
 (`kaflon-prod`), with no coordination — whichever pushed to `main` last
@@ -82,6 +83,16 @@ changes worth shipping have to be ported into `kaflon-app`. That divergence
 already existed; this just makes it explicit instead of a race.
 
 Decided 2026-09-05, card [ROkNaunZ](https://trello.com/c/ROkNaunZ).
+
+**Preview channels were retired here too.** This repo used to build PR preview
+channels through a dispatch-only `deploy.yml`, which meant a public repo held a
+deploy identity on the production Firebase project. A preview of this repo's
+`index.html` is not what users get anyway (see above), so the rail was removed
+along with that identity. Do not re-add a preview or deploy workflow here:
+`scripts/wif-pr-reachability.test.mjs`, run on every PR by `test.yml`, fails
+any workflow in this repo that requests an id-token, runs a cloud-auth action,
+or deploys to Firebase Hosting. Forks deploy their own copy however they like
+(see README).
 
 ## Community PRs
 

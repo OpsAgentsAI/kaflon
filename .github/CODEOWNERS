@@ -1,5 +1,6 @@
-# Card vqPxch28. The deploy-ownership rule (card ROkNaunZ — this repo
-# deploys PREVIEW CHANNELS ONLY, never the live channel) was enforced only by
-# a comment at the top of deploy.yml. Requiring review on this directory
-# means re-adding a live-write job needs a human to see it, not just a push.
+# Card vqPxch28. The deploy-ownership rule (card ROkNaunZ, and card apuRwnX6,
+# which retired the preview rail: this repo deploys nothing and its workflows
+# hold no cloud identity) is enforced by scripts/wif-pr-reachability.test.mjs.
+# Requiring review on this directory means re-adding a deploy job needs a
+# human to see it, not just a push.
 /.github/  @MichalOpsAgents
