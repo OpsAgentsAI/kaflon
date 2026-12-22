@@ -17,6 +17,11 @@
  *    previews now live only in the private app repo, which also owns the live
  *    deploy. Nothing here deploys, so nothing here needs an identity.
  *
+ * What it reads, and nothing else: `.github/workflows/*.yml` / `*.yaml` in this
+ * repo, as text with full-line comments dropped. It does not read composite
+ * actions, reusable workflows called from another repo, or parsed YAML (a key
+ * spelled with YAML string escapes is not seen).
+ *
  * This test FAILS CLOSED in both directions: a job it cannot classify is a
  * violation, AND it asserts its corpus is non-empty and that its parser can
  * still see a known WIF job (the RED fixture below). A regex guard whose parser
@@ -114,11 +119,36 @@ function identityJobs(code) {
     .map((j) => j.name);
 }
 
+/** Joins backslash-continued shell lines, so a command is judged whole. */
+const joinContinuations = (code) => code.replace(/\\\n\s*/g, ' ');
+
+/**
+ * Whole-file text rule, independent of YAML shape and indentation. Allow-list,
+ * not deny-list: an `id-token` not valued `none`/`read` on the same line, any
+ * same-line `permissions:` value other than `read-all` or `{}`, any `write-all`,
+ * and any cloud-auth action.
+ */
+function identityGrants(code) {
+  const found = [];
+  for (const line of code.split('\n')) {
+    const tokens = [...line.matchAll(/id-token/gi)].length;
+    const harmless = [...line.matchAll(/id-token["']?[ \t]*:[ \t]*["']?(?:none|read)["']?(?=[ \t]*(?:[,}#]|$))/gi)].length;
+    const scalar = /\bpermissions["']?[ \t]*:(.*)$/i.exec(line);
+    const value = scalar ? scalar[1].replace(/(^|[ \t])#.*$/, '').trim() : '';
+    if (
+      tokens > harmless ||
+      !['', 'read-all', '{}'].includes(value) ||
+      /\bwrite-all\b/i.test(line) ||
+      /uses["']?[ \t]*:[ \t]*["']?(?:google-github-actions\/auth|aws-actions\/configure-aws-credentials|azure\/login)@/i.test(line)
+    ) found.push(line.trim());
+  }
+  return found;
+}
+
 /** Lines that deploy to Firebase Hosting, by CLI or by the hosting-deploy action. */
 function hostingDeploys(code) {
-  const joined = code.replace(/\\\n\s*/g, ' ');
-  return joined.split('\n')
-    .filter((l) => /\bfirebase\b[^\n]*\b(deploy|hosting:channel:deploy)\b|uses:\s*FirebaseExtended\/action-hosting-deploy@/.test(l))
+  return joinContinuations(code).split('\n')
+    .filter((l) => /\bfirebase\b[^\n]*\b(deploy|hosting:channel:deploy)\b|uses:\s*["']?FirebaseExtended\/action-hosting-deploy@/.test(l))
     .map((l) => l.trim());
 }
 
@@ -140,6 +170,7 @@ test('no workflow in this repo mints a cloud identity, on ANY trigger (card apuR
   const violations = [];
   for (const f of files) {
     if (wfIdToken(codeOf[f])) violations.push(`${f}: workflow-level id-token`);
+    for (const line of identityGrants(codeOf[f])) violations.push(`${f}: ${line}`);
     for (const name of identityJobs(codeOf[f])) {
       violations.push(`${f} · ${name}: holds id-token, runs a cloud-auth action, or names an identity`);
     }
@@ -195,9 +226,8 @@ test('test.yml is the identity-free PR lane, and runs this guard', () => {
  * line of defence in case a channel deploy is ever re-added here.
  */
 function authDomainSyncs(code) {
-  const joined = code.replace(/\\\n\s*/g, ' ');
   const found = [];
-  for (const line of joined.split('\n')) {
+  for (const line of joinContinuations(code).split('\n')) {
     if (/hosting:channel:(deploy|create|delete)\b/.test(line) && !/--no-authorized-domains\b/.test(line)) {
       found.push(line.trim());
     }
@@ -235,6 +265,44 @@ test('RED-FIRST: hostingDeploys reds a channel deploy, a live deploy and the hos
   assert.equal(hostingDeploys('        run: firebase deploy --only hosting --project p\n').length, 1);
   assert.equal(hostingDeploys('      - uses: FirebaseExtended/action-hosting-deploy@v0\n').length, 1);
   assert.equal(hostingDeploys('        run: echo "tests passed"\n').length, 0);
+});
+
+/** Each id-token grant form the reviews of kaflon#37 slipped past the block-form parser. */
+const GRANT_FORMS = {
+  'flow mapping': ['permissions: { id-token: write }'],
+  'blank line inside the block': ['permissions:', '  contents: read', '', '  id-token: write'],
+  'quoted value': ['permissions:', '  id-token: "write"'],
+  'quoted key': ['permissions:', "  'id-token': write"],
+  'value on the next line': ['permissions:', '  id-token:', '    write'],
+  'write-all with a trailing comment': ['permissions: write-all # temporary'],
+  'write-all on the next line': ['permissions:', '  write-all'],
+};
+
+for (const [form, lines] of Object.entries(GRANT_FORMS)) {
+  const steps = '    runs-on: x\n    steps:\n      - run: echo hi\n';
+  const atWorkflow = `on: workflow_dispatch\n${lines.join('\n')}\njobs:\n  a:\n${steps}`;
+  const atJob = `on: workflow_dispatch\njobs:\n  a:\n${lines.map((l) => (l ? `    ${l}` : l)).join('\n')}\n${steps}`;
+  for (const [level, fixture] of [['workflow', atWorkflow], ['job', atJob]]) {
+    test(`RED-FIRST: ${form} at ${level} level is a violation`, () => {
+      assert.ok(identityGrants(strip(fixture)).length >= 1, fixture);
+    });
+  }
+}
+
+test('RED-FIRST: a quoted cloud-auth action is a violation', () => {
+  assert.equal(identityGrants("      - uses: 'google-github-actions/auth@v2'\n").length, 1);
+});
+
+test('CONTROL: read-only grants pass the whole-file rule', () => {
+  assert.deepEqual(identityGrants(strip([
+    'permissions: read-all',
+    'permissions: {}',
+    'permissions: # least privilege',
+    '  contents: read',
+    '  id-token: none',
+    "  'id-token': 'read'",
+    '# id-token: write in a full-line comment',
+  ].join('\n'))), []);
 });
 
 test('RED-FIRST: the pre-vPrDDPM3 shape is detected as a violation', () => {

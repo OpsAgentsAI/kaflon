@@ -90,8 +90,11 @@ deploy identity on the production Firebase project. A preview of this repo's
 `index.html` is not what users get anyway (see above), so the rail was removed
 along with that identity. Do not re-add a preview or deploy workflow here:
 `scripts/wif-pr-reachability.test.mjs`, run on every PR by `test.yml`, fails
-any workflow in this repo that requests an id-token, runs a cloud-auth action,
-or deploys to Firebase Hosting. Forks deploy their own copy however they like
+any workflow in this repo that requests an id-token (or `write-all`), uses the
+Google, AWS or Azure cloud-auth action, or deploys to Firebase Hosting with the
+`firebase` CLI or the hosting-deploy action. It reads only
+`.github/workflows/*.yml` / `*.yaml`, as text: not composite actions, not
+reusable workflows from another repo. Forks deploy their own copy however they like
 (see README).
 
 ## Community PRs
