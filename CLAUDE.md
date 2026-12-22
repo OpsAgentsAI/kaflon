@@ -94,7 +94,8 @@ any workflow in this repo that requests an id-token (or `write-all`), uses the
 Google, AWS or Azure cloud-auth action, or deploys to Firebase Hosting with the
 `firebase` CLI or the hosting-deploy action. It reads only
 `.github/workflows/*.yml` / `*.yaml`, as text: not composite actions, not
-reusable workflows from another repo. Forks deploy their own copy however they like
+reusable workflows from another repo, and not a word split across lines by a
+double-quoted `\` continuation. Forks deploy their own copy however they like
 (see README).
 
 ## Community PRs

@@ -19,8 +19,9 @@
  *
  * What it reads, and nothing else: `.github/workflows/*.yml` / `*.yaml` in this
  * repo, as text with full-line comments dropped. It does not read composite
- * actions, reusable workflows called from another repo, or parsed YAML (a key
- * spelled with YAML string escapes is not seen).
+ * actions, reusable workflows called from another repo, or parsed YAML. A
+ * `\x` / `\u` escape inside a double-quoted string is itself a violation; a word
+ * split across lines by a double-quoted `\` continuation is not seen.
  *
  * This test FAILS CLOSED in both directions: a job it cannot classify is a
  * violation, AND it asserts its corpus is non-empty and that its parser can
@@ -126,7 +127,8 @@ const joinContinuations = (code) => code.replace(/\\\n\s*/g, ' ');
  * Whole-file text rule, independent of YAML shape and indentation. Allow-list,
  * not deny-list: an `id-token` not valued `none`/`read` on the same line, any
  * same-line `permissions:` value other than `read-all` or `{}`, any `write-all`,
- * and any cloud-auth action.
+ * any cloud-auth action, and any `\x` / `\u` escape in a double-quoted string
+ * (it can spell the words above).
  */
 function identityGrants(code) {
   const found = [];
@@ -139,6 +141,7 @@ function identityGrants(code) {
       tokens > harmless ||
       !['', 'read-all', '{}'].includes(value) ||
       /\bwrite-all\b/i.test(line) ||
+      /"[^"]*\\[xuU][0-9a-fA-F]{2}/.test(line) ||
       /uses["']?[ \t]*:[ \t]*["']?(?:google-github-actions\/auth|aws-actions\/configure-aws-credentials|azure\/login)@/i.test(line)
     ) found.push(line.trim());
   }
@@ -276,6 +279,8 @@ const GRANT_FORMS = {
   'value on the next line': ['permissions:', '  id-token:', '    write'],
   'write-all with a trailing comment': ['permissions: write-all # temporary'],
   'write-all on the next line': ['permissions:', '  write-all'],
+  'escaped key': ['permissions:', '  "id\\x2dtoken": write'],
+  'escaped write-all on the next line': ['permissions:', '  "write\\u002dall"'],
 };
 
 for (const [form, lines] of Object.entries(GRANT_FORMS)) {
